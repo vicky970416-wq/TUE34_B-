@@ -87,3 +87,9 @@
 - `python3 -m pytest -q tests/test_rules.py tests/test_deck.py tests/test_fuzz.py tests/test_simulation.py`：64 passed。
 - 完整 API 測試未在本次打包環境執行，因該環境未安裝 Flask；請在使用者已安裝依賴的 Mac 環境執行完整測試。
 - 瀏覽器實際畫面仍需在使用者 Chrome 驗收；本次不宣稱已完成跨瀏覽器視覺驗證。
+
+## V2.1 動畫與音效
+- 新增 `static/js/audio.js`:Web Audio 即時合成音效(出牌、六種技能、警報心跳、護盾、逢十獎勵、爆炸、勝利、換人、錯誤),頂部有「音效開/關」按鈕(記住設定)。
+- `static/js/scene.js`:指針平滑轉動、接近炸彈時抖動;公仔待機擺動、輪到時彈跳、出牌跳躍;技能/護盾/獎勵光環與粒子;爆炸火花+閃光+鏡頭震動+爆炸者倒下;勝者跳躍。
+- `static/css/style.css` / `main.js`:總數彈跳、發牌動畫、彈窗/提示動畫、爆炸時畫面震動;支援「減少動態效果」系統設定。
+- 規則與後端未修改。未在瀏覽器實測(沙盒沒有瀏覽器),請在 Chrome 驗收。

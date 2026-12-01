@@ -1,4 +1,5 @@
 import { createGame, getGame, act } from './api.js';
+import { Sound } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const SYMBOLS = ['●', '■', '▲', '◆', '★', '✚', '⬟', '☗'];
@@ -88,7 +89,7 @@ async function startGame(config) {
     S.appearances = config.appearances || [];
     S.gid = d.state.game_id;
     S.st = d.state;
-    S.viewer = null; S.selNum = S.selSkill = S.bonusSel = null; S.unmaskedTurn = null;
+    S.lastTurn = null; S.viewer = null; S.selNum = S.selSkill = S.bonusSel = null; S.unmaskedTurn = null;
     clearTimeout(S.aiTimer); S.aiTimer = null;
     await syncViewer();
     $('#setup').hidden = true;
@@ -133,6 +134,7 @@ async function doAction(body) {
     await syncViewer();
     return true;
   } catch (e) {
+    Sound.play('error');
     toast(e.message || '操作失敗');
   } finally {
     S.busy = false;
@@ -144,7 +146,19 @@ function showEvents(events) {
   const important = ['bomb_check', 'shield_used', 'bonus_triggered', 'bonus_blocked', 'explosion', 'assign', 'reverse'];
   const last = [...events].reverse().find((e) => important.includes(e.type)) || events[events.length - 1];
   if (last) $('#hint').textContent = last.message;
+  Sound.playEvents(events, S.st);
   if (S.scene && S.scene.onEvents) S.scene.onEvents(events, S.st);
+  if (events.some((e) => e.type === 'explosion')) uiShake();
+  popTotal();
+}
+
+function popTotal() {
+  const el = $('#total');
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+}
+function uiShake() {
+  const g = $('#game');
+  g.classList.remove('shake'); void g.offsetWidth; g.classList.add('shake');
 }
 
 function scheduleAI() {
@@ -176,6 +190,8 @@ function render() {
   fill.style.width = `${ratio * 100}%`;
   fill.style.background = ratio >= 0.8 ? 'var(--red)' : ratio >= 0.6 ? 'var(--amber)' : 'var(--green)';
 
+  if (S.lastTurn !== st.turn_count && st.phase !== 'game_over' && S.lastTurn != null) Sound.play('turn');
+  S.lastTurn = st.turn_count;
   renderPlayers(st);
   renderLog(st);
   renderHand(st);
@@ -253,7 +269,7 @@ function renderHand(st) {
     b.className = 'card' + (S.selNum === i ? ' selected' : '');
     b.textContent = n;
     b.title = '數字牌';
-    b.addEventListener('click', () => { S.selNum = S.selNum === i ? null : i; render(); });
+    b.addEventListener('click', () => { Sound.play('click'); S.selNum = S.selNum === i ? null : i; render(); });
     nBox.appendChild(b);
   });
   if (!me.skills.length) sBox.innerHTML = '<span class="empty">(沒有技能牌)</span>';
@@ -262,7 +278,7 @@ function renderHand(st) {
     b.className = 'card skill' + (S.selSkill === i ? ' selected' : '');
     b.textContent = skillZh(k);
     b.title = SKILL_HELP[k];
-    b.addEventListener('click', () => { S.selSkill = S.selSkill === i ? null : i; render(); });
+    b.addEventListener('click', () => { Sound.play('click'); S.selSkill = S.selSkill === i ? null : i; render(); });
     sBox.appendChild(b);
   });
   setButtons(!over && !S.busy && mine && !cur.is_ai);
@@ -368,7 +384,11 @@ function openAssign() {
 
 // ============================================================ 事件綁定
 function bind() {
-  $('#btn-start').addEventListener('click', () => startGame(readSetup()));
+  $('#btn-start').addEventListener('click', () => { Sound.unlock(); startGame(readSetup()); });
+  const mb = $('#btn-mute');
+  const paintMute = () => { mb.textContent = Sound.muted ? '🔇 音效關' : '🔊 音效開'; };
+  mb.addEventListener('click', () => { Sound.unlock(); Sound.setMuted(!Sound.muted); paintMute(); Sound.play('click'); });
+  paintMute();
 
   $('#btn-play').addEventListener('click', async () => {
     const ok = await doAction({ type: 'play_number', player_id: actingPlayerId(), number_index: S.selNum });
