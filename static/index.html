@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>數字炸彈</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <!-- Three.js 由本機 npm 安裝後複製到 static/vendor/three/(見 README),不依賴 CDN -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/static/vendor/three/three.module.js",
+      "three/addons/": "/static/vendor/three/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div id="banner" class="ui" hidden></div>
+
+  <!-- ============ 開局設定 ============ -->
+  <main id="setup" class="ui panel">
+    <h1>數 字 炸 彈</h1>
+    <p class="sub">3D 玩具拆彈基地 · 和朋友輪流出牌,小心別引爆!</p>
+
+    <div class="field">
+      <label>遊玩模式</label>
+      <div class="seg" id="mode-seg">
+        <label><input type="radio" name="mode" value="solo" checked> 單人 vs 電腦</label>
+        <label><input type="radio" name="mode" value="hotseat"> 同機輪流(多位真人,換人遮蔽)</label>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>玩家人數(3～8)</label>
+      <div class="seg" id="count-seg"></div>
+    </div>
+
+    <div class="field">
+      <label>玩家名稱與類型</label>
+      <div id="player-rows"></div>
+    </div>
+
+    <div class="field">
+      <label for="bomb-input">關主設定炸彈值(20～100)</label>
+      <div class="bomb-row">
+        <input id="bomb-range" type="range" min="20" max="100" value="50">
+        <input id="bomb-input" type="number" min="20" max="100" value="50">
+      </div>
+      <small>關主只在開局前設定炸彈值,不是玩家、沒有手牌。</small>
+    </div>
+
+    <p id="setup-error" class="error" role="alert"></p>
+    <button id="btn-start" class="primary big">開始遊戲</button>
+  </main>
+
+  <!-- ============ 遊戲畫面 ============ -->
+  <section id="game" hidden>
+    <header id="topbar" class="ui panel">
+      <div class="stat"><span>目前總數</span><b id="total">0</b></div>
+      <div class="stat"><span>炸彈值</span><b id="bomb">0</b></div>
+      <div class="stat"><span>牌庫</span><b>∞</b></div>
+      <div class="stat"><span>出牌方向</span><b id="direction">⟳</b></div>
+      <div class="meter" title="總數 / 炸彈值"><div id="meter-fill"></div></div>
+      <button id="btn-restart">重新開始</button>
+    </header>
+
+    <aside id="players" class="ui panel"><h3>玩家</h3><ul id="player-list"></ul></aside>
+
+    <aside id="logpanel" class="ui panel">
+      <h3>遊戲提示</h3>
+      <p id="hint" class="hint" aria-live="polite"></p>
+      <ul id="log"></ul>
+    </aside>
+
+    <section id="handpanel" class="ui panel">
+      <div id="turninfo"></div>
+      <div class="counters"><span id="cnt-hand">手牌 0/5</span><span id="cnt-skill">技能 0/3</span></div>
+      <div class="hand-row"><span class="row-label">數字牌</span><div id="hand-numbers" class="cards"></div></div>
+      <div class="hand-row"><span class="row-label">技能牌</span><div id="hand-skills" class="cards"></div></div>
+      <div class="actions">
+        <button id="btn-play" class="primary">打出數字牌</button>
+        <button id="btn-skill">使用技能牌</button>
+        <span class="empty" id="turn-rule">一般回合只能出一張牌:數字牌或技能牌擇一。</span>
+      </div>
+    </section>
+  </section>
+
+  <div id="footer" class="ui">數字炸彈 V2.0 · <span id="three-info">3D:載入中…</span></div>
+  <div id="toast" class="ui" role="alert" hidden></div>
+
+  <!-- ============ 彈窗 ============ -->
+  <div id="modal-shield" class="modal ui" hidden>
+    <div class="dialog">
+      <h2>💣 總數達到炸彈值!</h2>
+      <p id="shield-text"></p>
+      <p class="empty">每位玩家一局最多只能使用一次護盾。</p>
+      <div class="actions">
+        <button id="shield-yes" class="primary">使用護盾</button>
+        <button id="shield-no" class="danger">不使用(接受爆炸)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-bonus" class="modal ui" hidden>
+    <div class="dialog">
+      <h2>逢十獎勵</h2>
+      <p>技能牌已滿 3 張。你可以<b>點選一張技能牌</b>換成新技能牌,或放棄這次獎勵(新技能牌不會加入手牌)。</p>
+      <div class="new-skill">新抽到的技能牌:<span id="bonus-new" class="card skill"></span></div>
+      <div id="bonus-hand" class="cards"></div>
+      <div class="actions">
+        <button id="bonus-confirm" class="primary">換掉所選技能牌</button>
+        <button id="bonus-skip">放棄獎勵</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-assign" class="modal ui" hidden>
+    <div class="dialog">
+      <h2>指定哪一位玩家?</h2>
+      <p>被指定的玩家,下一回合必須連續出兩張牌(不能指定自己)。</p>
+      <div id="assign-targets" class="actions"></div>
+      <div class="actions"><button id="assign-cancel">取消</button></div>
+    </div>
+  </div>
+
+  <div id="modal-mask" class="modal mask ui" hidden>
+    <div class="dialog">
+      <h2 id="mask-title"></h2>
+      <p>請把裝置交給這位玩家,其他人先別看螢幕。</p>
+      <div class="actions"><button id="mask-ok" class="primary big"></button></div>
+    </div>
+  </div>
+
+  <div id="modal-over" class="modal ui" hidden>
+    <div class="dialog">
+      <h2>遊戲結束</h2>
+      <p id="over-loser" class="loser"></p>
+      <p id="over-winners" class="winners"></p>
+      <div class="actions">
+        <button id="over-again" class="primary">重新開始(相同設定)</button>
+        <button id="over-setup">回到設定畫面</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

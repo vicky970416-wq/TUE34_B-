@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: number-bomb
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # 遊戲狀態存在記憶體:務必單一 worker(多執行緒即可),否則請求會分散到不同程序而找不到牌局
+    startCommand: gunicorn app:app --workers 1 --threads 8 --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3

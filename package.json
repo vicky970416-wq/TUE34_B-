@@ -1,0 +1,18 @@
+{
+  "name": "number-bomb",
+  "version": "1.0.0",
+  "private": true,
+  "description": "數字炸彈 — 3D 互動式網頁遊戲(前端依賴:Three.js)",
+  "type": "module",
+  "scripts": {
+    "vendor": "node scripts/vendor-three.mjs",
+    "verify": "node scripts/check-three.mjs",
+    "setup": "npm install && npm run vendor && npm run verify"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
