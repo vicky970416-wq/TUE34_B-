@@ -1,0 +1,6 @@
+{
+  "three": "0.160.0",
+  "addons": [
+    "geometries/RoundedBoxGeometry.js"
+  ]
+}
