@@ -1,5 +1,6 @@
 import { createGame, getGame, act } from './api.js';
 import { Sound } from './audio.js';
+import { renderStability, flyCard, explosion, fakeBomb, hearts } from './fx.js';
 
 const $ = (s) => document.querySelector(s);
 const SYMBOLS = ['●', '■', '▲', '◆', '★', '✚', '⬟', '☗'];
@@ -89,7 +90,7 @@ async function startGame(config) {
     S.appearances = config.appearances || [];
     S.gid = d.state.game_id;
     S.st = d.state;
-    S.lastTurn = null; S.viewer = null; S.selNum = S.selSkill = S.bonusSel = null; S.unmaskedTurn = null;
+    S.lastTurn = null; S.overAt = 0; S.cardAt = 0; S.viewer = null; S.selNum = S.selSkill = S.bonusSel = null; S.unmaskedTurn = null;
     clearTimeout(S.aiTimer); S.aiTimer = null;
     await syncViewer();
     $('#setup').hidden = true;
@@ -143,13 +144,48 @@ async function doAction(body) {
 }
 
 function showEvents(events) {
-  const important = ['bomb_check', 'shield_used', 'bonus_triggered', 'bonus_blocked', 'explosion', 'assign', 'reverse'];
+  const important = ['fake_bomb', 'fog', 'bomb_check', 'shield_used', 'bonus_triggered', 'bonus_blocked', 'explosion', 'assign', 'reverse'];
   const last = [...events].reverse().find((e) => important.includes(e.type)) || events[events.length - 1];
   if (last) $('#hint').textContent = last.message;
   Sound.playEvents(events, S.st);
   if (S.scene && S.scene.onEvents) S.scene.onEvents(events, S.st);
-  if (events.some((e) => e.type === 'explosion')) uiShake();
+  playFx(events);
   popTotal();
+}
+
+function playFx(events) {
+  for (const e of events) {
+    const d = e.data || {};
+    if (e.type === 'card_played' || e.type === 'skill_used') {
+      const skill = e.type === 'skill_used';
+      flyCard({
+        skill,
+        front: skill ? skillZh(d.skill) : String(d.card),
+        effect: skill ? SKILL_SHORT[d.skill] : `+${d.value}`,
+        from: pById(e.player_id).is_ai ? null : S.flyFrom,
+      });
+      S.flyFrom = null;
+      S.cardAt = Date.now();
+    } else if (e.type === 'explosion') {
+      uiShake();
+      explosion();
+      if (d.lethal) S.overAt = Date.now() + 1500;   // 先看完爆炸再跳結算
+    } else if (e.type === 'fake_bomb') {
+      fakeBomb();
+    }
+  }
+}
+
+const SKILL_SHORT = {
+  shield: '擋下爆炸', rewind: '總數 −5', redraw: '換一張牌', double: '下張 ×2',
+  reverse: '方向反轉', assign: '連出兩張', fog: '總數隱藏',
+};
+
+function markFlyFrom(sel) {
+  const el = document.querySelector(sel);
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  S.flyFrom = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }
 
 function popTotal() {
@@ -170,7 +206,7 @@ function scheduleAI() {
     S.aiTimer = null;
     if (gid !== S.gid) return;
     await doAction({ type: 'ai_step' });
-  }, 750);
+  }, Math.max(750, 2100 - (Date.now() - (S.cardAt || 0))));   // 等飛牌播完
 }
 
 function actingPlayerId() {
@@ -182,10 +218,10 @@ function actingPlayerId() {
 function render() {
   const st = S.st;
   if (!st) return;
-  $('#total').textContent = st.total;
+  if (!st.fogged) $('#total').textContent = st.total;
   $('#bomb').textContent = st.bomb;
   $('#direction').textContent = st.direction === 1 ? '⟳ 順時針' : '⟲ 逆時針';
-  const ratio = Math.min(st.ratio, 1);
+  const ratio = st.fogged ? 0 : Math.min(st.ratio, 1);
   const fill = $('#meter-fill');
   fill.style.width = `${ratio * 100}%`;
   fill.style.background = ratio >= 0.8 ? 'var(--red)' : ratio >= 0.6 ? 'var(--amber)' : 'var(--green)';
@@ -196,6 +232,7 @@ function render() {
   renderLog(st);
   renderHand(st);
   renderModals(st);
+  renderStability(st, { color, symbol: sym });
   if (S.scene) S.scene.update(st);
 }
 
@@ -212,9 +249,10 @@ function renderPlayers(st) {
     if (isCur) badges += '<span class="badge amber">輪到</span>';
     if (st.assigned_ids.includes(id)) badges += '<span class="badge amber">被指定:連出兩張</span>';
     if (p.shield_used) badges += '<span class="badge">護盾已用</span>';
-    if (st.loser_id === id) badges += '<span class="badge">💥 爆炸</span>';
+    if (st.loser_id === id) badges += '<span class="badge">💥 出局</span>';
     if (st.winner_ids.includes(id)) badges += '<span class="badge amber">獲勝</span>';
     li.innerHTML = `<div class="pname"><span class="sym" style="color:${color(id)}">${sym(id)}</span>${esc(p.name)}${badges}</div>
+      <div class="hp">${hearts(p.hp, st.max_hp)}</div>
       <div class="pcount">手牌 ${p.hand_count}/5 · 技能 ${p.skill_count}/3</div>`;
     ul.appendChild(li);
   }
@@ -291,6 +329,7 @@ const SKILL_HELP = {
   double: '雙倍:使用後的下一張數字牌點數 ×2(同回合要再出數字牌才有效,例如被指定時)',
   reverse: '反轉:改變出牌方向',
   assign: '指定:選一位其他玩家,他下一回合必須連續出兩張牌',
+  fog: '迷霧彈:接下來 3 回合,所有人都看不到目前總數',
 };
 
 function setButtons(enabled) {
@@ -348,10 +387,12 @@ function renderModals(st) {
   }
 
   // 結算
-  const over = st.phase === 'game_over';
+  const wait = (S.overAt || 0) - Date.now();
+  const over = st.phase === 'game_over' && wait <= 0;
+  if (st.phase === 'game_over' && wait > 0) setTimeout(render, wait + 20);
   $('#modal-over').hidden = !over;
   if (over) {
-    $('#over-loser').textContent = `💥 爆炸玩家:${pById(st.loser_id).name}`;
+    $('#over-loser').textContent = `💥 血量歸零:${pById(st.loser_id).name}`;
     $('#over-winners').textContent = `獲勝玩家:${st.winner_ids.map((i) => pById(i).name).join('、')}`;
   }
 }
@@ -391,6 +432,7 @@ function bind() {
   paintMute();
 
   $('#btn-play').addEventListener('click', async () => {
+    markFlyFrom('#hand-numbers .selected');
     const ok = await doAction({ type: 'play_number', player_id: actingPlayerId(), number_index: S.selNum });
     if (ok) S.selNum = S.selSkill = null;
     render();
@@ -398,6 +440,7 @@ function bind() {
   $('#btn-skill').addEventListener('click', async () => {
     const me = S.viewer != null ? pById(S.viewer) : null;
     const skill = me && me.skills && S.selSkill != null ? me.skills[S.selSkill] : null;
+    markFlyFrom('#hand-skills .selected');
     if (skill === 'assign') { openAssign(); return; }   // 指定:先選對象
     const ok = await doAction({ type: 'use_skill', player_id: actingPlayerId(), skill_index: S.selSkill });
     if (ok) S.selNum = S.selSkill = null;

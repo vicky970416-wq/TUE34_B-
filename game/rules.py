@@ -9,6 +9,7 @@
 """
 from .deck import SKILL_ZH
 from .state import (
+    FOG_TURNS,
     MAX_HAND,
     MAX_SKILLS,
     PHASE_ACTION,
@@ -77,10 +78,10 @@ def play_number(g, pid, number_index):
 
     g.total += value
     if doubled:
-        msg = f"【{p.name}】打出 {card}(雙倍 → +{value}),總數 {g.total}"
+        msg = f"【{p.name}】打出 {card}(雙倍 → +{value}),總數 {g.shown(g.total)}"
     else:
-        msg = f"【{p.name}】打出 {card},總數 {g.total}"
-    g.emit("card_played", msg, p, card=card, value=value, doubled=doubled, total=g.total)
+        msg = f"【{p.name}】打出 {card},總數 {g.shown(g.total)}"
+    g.emit("card_played", msg, p, card=card, value=value, doubled=doubled, total=g.shown_data(g.total))
 
     _check_explosion(g, p)
 
@@ -128,7 +129,8 @@ def use_skill(g, pid, skill_index, target_id=None):
     elif skill == "rewind":
         before = g.total
         g.total = max(0, g.total - 5)
-        g.emit("rewind", f"總數 {before} → {g.total}", p, before=before, after=g.total)
+        g.emit("rewind", f"總數 {g.shown(before)} → {g.shown(g.total)}", p,
+               before=g.shown_data(before), after=g.shown_data(g.total))
         _check_explosion(g, p)      # 總數改變 → 重新爆炸判定
         return
     elif skill == "double":
@@ -143,6 +145,10 @@ def use_skill(g, pid, skill_index, target_id=None):
         g.emit("assign", f"【{p.name}】指定【{target.name}】下回合必須連出兩張牌", p,
                target_id=target.id)
 
+    elif skill == "fog":
+        g.fog_until = g.turn_count + FOG_TURNS
+        g.emit("fog", f"【{p.name}】投出迷霧彈,接下來 {FOG_TURNS} 回合看不到總數", p)
+
     _finish_play(g, p)
 
 
@@ -155,6 +161,7 @@ def _can_use_shield(p):
 
 def _check_explosion(g, p):
     if g.total >= g.bomb:
+        g.fog_until = 0      # 觸發引爆判定時迷霧散去
         g.emit("bomb_check", f"總數 {g.total} 達到炸彈值 {g.bomb}!", p)
         if _can_use_shield(p):
             g.phase = PHASE_SHIELD
@@ -182,12 +189,27 @@ def resolve_shield(g, pid, use):
 
 
 def _explode(g, p):
-    g.phase = PHASE_OVER
-    g.loser_id = p.id
-    g.winner_ids = [q.id for q in g.players if q.id != p.id]
-    g.emit("explosion", f"💥 炸彈爆炸!【{p.name}】爆炸,遊戲結束", p)
-    names = "、".join(q.name for q in g.players if q.id != p.id)
-    g.emit("game_over", f"獲勝玩家:{names}", None, loser_id=p.id, winner_ids=g.winner_ids)
+    """引爆:假炸彈不扣血;真炸彈扣 1 血。有人血量歸零才結束,否則總數歸零繼續。"""
+    if g.fake_rng.random() < g.fake_chance:
+        g.emit("fake_bomb", f"✅ 假炸彈!警報解除,【{p.name}】沒有扣血", p)
+    else:
+        p.hp -= 1
+        g.emit("explosion", f"💥 炸彈爆炸!【{p.name}】扣 1 血(剩 {p.hp})", p,
+               hp=p.hp, lethal=p.hp <= 0)
+        if p.hp <= 0:
+            g.phase = PHASE_OVER
+            g.loser_id = p.id
+            g.winner_ids = [q.id for q in g.players if q.id != p.id]
+            names = "、".join(q.name for q in g.players if q.id != p.id)
+            g.emit("game_over", f"獲勝玩家:{names}", None, loser_id=p.id, winner_ids=g.winner_ids)
+            return
+    g.total = 0
+    g.safe_plays = 0
+    g.emit("bomb_reset", "炸彈重置,總數歸零", p)
+    _refill(g, p)
+    g.play_kind = None
+    g.phase = PHASE_ACTION
+    end_turn(g)       # 引爆者的回合立即結束(指定回合的第二張免出)
 
 
 # ------------------------------------------------------------------
@@ -196,7 +218,7 @@ def _explode(g, p):
 def _check_bonus(g, p):
     """總數變成 10 的倍數(0 不算)時發放技能牌。"""
     if g.total > 0 and g.total % 10 == 0:
-        g.emit("bonus_triggered", f"總數 {g.total} 是 10 的倍數 — 逢十獎勵!", p)
+        g.emit("bonus_triggered", f"總數 {g.shown(g.total)} 是 10 的倍數 — 逢十獎勵!", p)
         # 已用過護盾的玩家不會抽到護盾(等於重抽其他技能牌)
         skill = g.deck.draw_skill(exclude_shield=p.shield_used)
         if len(p.skills) < MAX_SKILLS:
@@ -247,8 +269,8 @@ def resolve_bonus_skip(g, pid):
 # ------------------------------------------------------------------
 # 一張牌處理完畢 → 一般補牌 → 第二張或換人
 # ------------------------------------------------------------------
-def _finish_play(g, p):
-    # 所有特殊效果處理完後才補牌:只有打出數字牌才補一張,且手牌不得超過 5 張
+def _refill(g, p):
+    # 只有打出數字牌才補一張,且手牌不得超過 5 張
     if g.play_kind == "number" and p.hand_size < MAX_HAND:
         new_card = g.deck.draw_number()
         p.numbers.append(new_card)
@@ -256,6 +278,12 @@ def _finish_play(g, p):
             "refill", f"【{p.name}】補了一張數字牌", p,
             private={"message": f"你補到數字牌 {new_card}", "card": new_card},
         )
+
+
+def _finish_play(g, p):
+    if g.play_kind == "number":
+        g.safe_plays += 1
+    _refill(g, p)      # 所有特殊效果處理完後才補牌
     g.play_kind = None
     g.plays_remaining -= 1
     if g.plays_remaining > 0:

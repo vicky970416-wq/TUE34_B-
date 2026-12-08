@@ -22,7 +22,7 @@
   <!-- ============ 開局設定 ============ -->
   <main id="setup" class="ui panel">
     <h1>數 字 炸 彈</h1>
-    <p class="sub">3D 玩具拆彈基地 · 和朋友輪流出牌,小心別引爆!</p>
+    <p class="sub">3D 玩具拆彈基地 · 每人 3 血,和朋友輪流出牌,小心別引爆!</p>
 
     <div class="field">
       <label>遊玩模式</label>
@@ -67,6 +67,13 @@
       <button id="btn-restart">重新開始</button>
     </header>
 
+    <section id="stability" class="ui panel" aria-label="炸彈穩定度">
+      <div class="stab-head"><span>炸彈穩定度:<b id="stab-status">穩定</b></span><span>距離引爆 <b id="remaining">0</b></span></div>
+      <div id="clamp"><div class="barrier left"></div><div class="core">危險區</div><div class="barrier right"></div></div>
+      <div class="lamp-row"><div id="lamps"></div><small id="safe-count"></small></div>
+      <div id="bomb-track"><span id="bomb-icon">💣</span><div id="bomb-seats"></div></div>
+    </section>
+
     <aside id="players" class="ui panel"><h3>玩家</h3><ul id="player-list"></ul></aside>
 
     <aside id="logpanel" class="ui panel">
@@ -88,7 +95,9 @@
     </section>
   </section>
 
-  <div id="footer" class="ui">數字炸彈 V2.0 · <span id="three-info">3D:載入中…</span></div>
+  <div id="danger" hidden></div>
+  <div id="fx" aria-hidden="true"></div>
+  <div id="footer" class="ui">數字炸彈 V3.0 · <span id="three-info">3D:載入中…</span></div>
   <div id="toast" class="ui" role="alert" hidden></div>
 
   <!-- ============ 彈窗 ============ -->

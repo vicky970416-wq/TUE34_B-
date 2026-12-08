@@ -3,7 +3,7 @@ import random
 
 NUMBER_VALUES = tuple(range(1, 11))
 
-# 3:3:3:2:2:2 → 護盾/倒退/重抽 各 20%,雙倍/反轉/指定 各 13.3%
+# 權重 3:3:3:2:2:2:2(護盾/倒退/重抽 較常見)
 SKILL_WEIGHTS = {
     "shield": 3,
     "rewind": 3,
@@ -11,6 +11,7 @@ SKILL_WEIGHTS = {
     "double": 2,
     "reverse": 2,
     "assign": 2,
+    "fog": 2,
 }
 SKILL_NAMES = tuple(SKILL_WEIGHTS)
 SKILL_ZH = {
@@ -20,12 +21,13 @@ SKILL_ZH = {
     "double": "雙倍",
     "reverse": "反轉",
     "assign": "指定",
+    "fog": "迷霧彈",
 }
 
 
-# 重抽用的「完整牌庫」比例:數字牌 40 張 : 技能牌 15 張(= 8:3)
+# 重抽用的「完整牌庫」比例:數字牌 40 張 : 技能牌 17 張
 FULL_DECK_NUMBER_CARDS = 40
-FULL_DECK_SKILL_CARDS = sum(SKILL_WEIGHTS.values())   # 15
+FULL_DECK_SKILL_CARDS = sum(SKILL_WEIGHTS.values())   # 17
 
 
 class Deck:

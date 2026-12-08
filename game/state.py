@@ -9,6 +9,9 @@ MIN_BOMB, MAX_BOMB = 20, 100
 INITIAL_NUMBERS = 5
 MAX_HAND = 5      # 數字牌 + 技能牌合計上限
 MAX_SKILLS = 3    # 技能牌上限
+MAX_HP = 3        # 每位玩家血量
+FAKE_CHANCE = 0.2 # 爆炸時是假炸彈的機率
+FOG_TURNS = 3     # 迷霧彈持續的後續回合數
 
 PHASE_ACTION = "action"          # 等待出技能/出數字牌
 PHASE_SHIELD = "shield_prompt"   # 等待是否使用護盾
@@ -33,6 +36,7 @@ class Player:
     numbers: list = field(default_factory=list)
     skills: list = field(default_factory=list)
     shield_used: bool = False      # 每位玩家一局最多成功使用一次護盾
+    hp: int = MAX_HP
 
     @property
     def hand_size(self):
@@ -40,7 +44,8 @@ class Player:
 
 
 class Game:
-    def __init__(self, players, bomb, seed=None, shuffle_order=True):
+    def __init__(self, players, bomb, seed=None, shuffle_order=True,
+                 hp=MAX_HP, fake_chance=FAKE_CHANCE):
         """players: [{"name":str, "is_ai":bool}, ...](依開局設定順序)。"""
         if not (MIN_PLAYERS <= len(players) <= MAX_PLAYERS):
             raise RuleError("bad_players", f"玩家人數必須是 {MIN_PLAYERS}～{MAX_PLAYERS} 人")
@@ -51,10 +56,15 @@ class Game:
         self.deck = Deck(seed)
         self.ai_rng = random.Random(f"{seed}-ai")
         self.bomb = bomb
+        self.max_hp = hp
+        self.fake_chance = fake_chance
+        self.fake_rng = random.Random(None if seed is None else f"{seed}-fake")
+        self.safe_plays = 0               # 上次爆炸後安全打出的數字牌張數(指示燈)
+        self.fog_until = 0                # 迷霧持續到第幾回合
         self.total = 0
         self.direction = 1
         self.players = [
-            Player(id=i, name=p["name"], is_ai=bool(p.get("is_ai", False)))
+            Player(id=i, name=p["name"], is_ai=bool(p.get("is_ai", False)), hp=hp)
             for i, p in enumerate(players)
         ]
         if shuffle_order:  # 沿用原程式:開局隨機決定出牌順序
@@ -83,6 +93,17 @@ class Game:
     @property
     def current_player(self):
         return self.players[self.current]
+
+    @property
+    def fogged(self):
+        return self.turn_count <= self.fog_until
+
+    def shown(self, value):
+        """給公開訊息用:迷霧中不透露總數。"""
+        return "??" if self.fogged else value
+
+    def shown_data(self, value):
+        return None if self.fogged else value
 
     def player_by_id(self, pid):
         for p in self.players:
@@ -115,6 +136,9 @@ class Game:
     # ---- 回合 ----
     def start_turn(self):
         self.turn_count += 1
+        if self.fog_until and self.turn_count == self.fog_until + 1:
+            self.fog_until = 0
+            self.emit("fog_cleared", f"迷霧散去,目前總數 {self.total}")
         p = self.current_player
         self.double_active = False          # 雙倍效果不跨回合
         self.skill_used_turn = False
@@ -143,6 +167,7 @@ class Game:
                 "skill_count": len(p.skills),
                 "hand_count": p.hand_size,
                 "shield_used": p.shield_used,
+                "hp": p.hp,
             }
             if viewer_id is not None and p.id == viewer_id:
                 d["numbers"] = list(p.numbers)
@@ -153,9 +178,14 @@ class Game:
             pending = self.pending_skill
         return {
             "phase": self.phase,
-            "total": self.total,
+            "total": None if self.fogged else self.total,
+            "remaining": None if self.fogged else max(0, self.bomb - self.total),
+            "fogged": self.fogged,
+            "fog_left": self.fog_until - self.turn_count + 1 if self.fogged else 0,
+            "safe_plays": self.safe_plays,
+            "max_hp": self.max_hp,
             "bomb": self.bomb,
-            "ratio": self.total / self.bomb,
+            "ratio": None if self.fogged else self.total / self.bomb,
             "direction": self.direction,
             "turn_order": [p.id for p in self.players],
             "current_player_id": cur.id,

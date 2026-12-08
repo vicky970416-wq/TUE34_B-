@@ -86,6 +86,8 @@ export const Sound = {
         case 'skill_used': this.play(d.skill === 'rewind' || d.skill === 'redraw' || d.skill === 'double' || d.skill === 'reverse' || d.skill === 'assign' ? d.skill : 'skill'); break;
         case 'bomb_check': this.play('alarm'); break;
         case 'shield_used': this.play('shield'); break;
+        case 'fake_bomb': this.play('shield'); break;
+        case 'fog': this.play('redraw'); break;
         case 'bonus_triggered': this.play('bonus'); break;
         case 'explosion': this.play('explosion'); break;
         case 'game_over': setTimeout(() => this.play('win'), 1100); break;

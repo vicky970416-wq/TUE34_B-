@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+node_modules/
+.pytest_cache/
+.venv/
+# 注意:static/vendor/ 不要忽略 — 需要一起提交,Render 才不用執行 npm

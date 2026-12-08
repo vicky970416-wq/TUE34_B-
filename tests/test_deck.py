@@ -49,21 +49,21 @@ def test_deck_is_infinite_never_exhausts():
         assert d.draw_skill() in SKILL_WEIGHTS
 
 
-def test_draw_any_follows_full_deck_ratio_40_to_15():
+def test_draw_any_follows_full_deck_ratio_40_to_17():
     d = Deck(seed=2026)
     kinds = Counter(d.draw_any()[0] for _ in range(20000))
     frac = kinds["number"] / 20000
-    assert abs(frac - 40 / 55) < 0.02, f"數字牌比例 {frac:.3f},應約 {40 / 55:.3f}"
+    assert abs(frac - 40 / 57) < 0.02, f"數字牌比例 {frac:.3f},應約 {40 / 57:.3f}"
     skills = Counter(v for k, v in (d.draw_any() for _ in range(30000)) if k == "skill")
     assert set(skills) == set(SKILL_WEIGHTS)
     for name, w in SKILL_WEIGHTS.items():
-        expected = sum(skills.values()) * w / 15
+        expected = sum(skills.values()) * w / sum(SKILL_WEIGHTS.values())
         assert abs(skills[name] - expected) < 0.15 * expected + 60, (name, skills[name], expected)
 
 
 def test_exclude_shield_never_returns_shield_but_keeps_other_skills():
     d = Deck(seed=5)
     got = Counter(d.draw_skill(exclude_shield=True) for _ in range(6000))
-    assert "shield" not in got and len(got) == 5
+    assert "shield" not in got and len(got) == len(SKILL_WEIGHTS) - 1
     got_any = Counter(v for k, v in (d.draw_any(exclude_shield=True) for _ in range(6000)) if k == "skill")
     assert "shield" not in got_any

@@ -10,7 +10,7 @@ from . import rules
 from .state import PHASE_ACTION, PHASE_BONUS, PHASE_OVER, PHASE_SHIELD
 
 NEAR_RATIO = 0.8
-SKILL_VALUE = {"shield": 6, "rewind": 5, "assign": 4, "redraw": 3, "reverse": 2, "double": 1}
+SKILL_VALUE = {"shield": 6, "rewind": 5, "assign": 4, "redraw": 3, "reverse": 2, "double": 1, "fog": 2}
 
 
 def _effective(g, card):
@@ -22,6 +22,8 @@ def _safe_cards(g, p):
 
 
 def choose_card(g, p):
+    if g.fogged:      # 電腦也看不到總數,只能亂出
+        return g.ai_rng.randrange(len(p.numbers))
     safe = _safe_cards(g, p)
     if safe:
         return max(safe, key=lambda i: (p.numbers[i], -i))
@@ -30,7 +32,7 @@ def choose_card(g, p):
 
 def choose_skill(g, p):
     """回傳 (skill_index, target_id) 或 None(這張牌改出數字牌)。"""
-    if g.skill_used_turn or not p.skills:
+    if g.skill_used_turn or not p.skills or g.fogged:
         return None
     skills = p.skills
     ratio = g.total / g.bomb
@@ -62,6 +64,10 @@ def choose_skill(g, p):
         if g.ai_rng.random() < chance:
             pool = humans or others
             return i, g.ai_rng.choice(pool).id
+
+    i = at("fog")
+    if i is not None and ratio >= 0.5 and g.ai_rng.random() < 0.5:
+        return i, None
 
     i = at("reverse")
     if i is not None and ratio < NEAR_RATIO and g.ai_rng.random() < 0.25:

@@ -55,7 +55,7 @@ def run_random_game(seed):
     stats = {k: 0 for k in (
         "shield_yes", "shield_no", "bonus_skip", "bonus_swap", "skill_in_assigned_turn",
         "number_in_assigned_turn", "skill_rewind", "skill_redraw", "skill_double",
-        "skill_reverse", "skill_assign")}
+        "skill_reverse", "skill_assign", "skill_fog")}
     steps = 0
     while g.phase != PHASE_OVER:
         random_step(g, rng, stats)
@@ -74,5 +74,5 @@ def test_random_legal_play_never_breaks_hand_or_skill_limits():
     # 確認這批隨機對局真的走過各條特殊路徑(否則測試沒意義)
     for k in ("shield_yes", "shield_no", "bonus_skip", "bonus_swap", "skill_in_assigned_turn",
               "number_in_assigned_turn", "skill_rewind", "skill_redraw", "skill_double",
-              "skill_reverse", "skill_assign"):
+              "skill_reverse", "skill_assign", "skill_fog"):
         assert total[k] > 0, f"隨機測試從未走到:{k}"

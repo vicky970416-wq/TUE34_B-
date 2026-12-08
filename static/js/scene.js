@@ -113,6 +113,18 @@ export function createScene(canvas,helpers={}){
  const label=new THREE.Mesh(new THREE.PlaneGeometry(2.3,.56),new THREE.MeshBasicMaterial({map:labelTexture('CARD SUPPLY  ∞','#ffc247'),transparent:false}));label.position.set(5.1,1.45,-.9);scene.add(label);
  // Decorative console status buttons
  for(let i=0;i<5;i++){const b=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.08,24),mat([0x55dfb0,0xffc247,0x78baff,0xff7180,0xb9a5ff][i],.25,.1));b.position.set(-2+i, .43,2.1);scene.add(b);}
+ // 會移動的玩具炸彈
+ const bomb=new THREE.Group();bomb.position.set(0,1,3.2);scene.add(bomb);
+ const bombMat=new THREE.MeshStandardMaterial({color:0x1b1f2a,roughness:.3,metalness:.5,emissive:0xff2233,emissiveIntensity:0});
+ const body=new THREE.Mesh(new THREE.SphereGeometry(.48,32,24),bombMat);bomb.add(body);
+ const cap=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.18,20),mat(0x8eb6d7,.3,.6));cap.position.y=.5;bomb.add(cap);
+ const fuse=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.34,8),mat(0xd9c39a));fuse.position.set(.07,.73,0);fuse.rotation.z=-.4;bomb.add(fuse);
+ const spark=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),new THREE.MeshBasicMaterial({color:0xffe27a}));spark.position.set(.14,.9,0);bomb.add(spark);
+ const bombLight=new THREE.PointLight(0xff3344,0,9);bomb.add(bombLight);
+ const bombGoal=new THREE.Vector3(0,1,3.2);
+ // 左右安全屏障:總數越高越往中間夾
+ const barriers=[-1,1].map(side=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.35,3.6,.3),new THREE.MeshStandardMaterial({color:0x55dfb0,emissive:0x2fb385,emissiveIntensity:.9,transparent:true,opacity:.75}));m.position.set(side*7.6,3.5,-1.9);scene.add(m);return{m,side};});
+ let remaining=99,fogged=false;
  const seatGroup=new THREE.Group();scene.add(seatGroup);let seatKey=null,seats=new Map();
  function rebuildSeats(st){seatGroup.clear();seats=new Map();const n=st.turn_order.length,spread=Math.min(150,40+n*14)*Math.PI/180;st.turn_order.forEach((id,i)=>{const a=n===1?0:-spread/2+spread*i/(n-1),x=Math.sin(a)*6.8,z=1.45+(1-Math.cos(a))*1.45,hex=colorOf(id),grp=new THREE.Group();grp.position.set(x,0,z);const doll=makeDoll(hex,lookOf(id));grp.add(doll);const podium=rounded(1.25,.16,.95,.18,0x56799c);podium.position.set(0,.08,.02);grp.add(podium);const ring=new THREE.Mesh(new THREE.TorusGeometry(.82,.065,10,40),new THREE.MeshBasicMaterial({color:0xffd16a}));ring.rotation.x=Math.PI/2;ring.position.y=.2;ring.visible=false;grp.add(ring);const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTexture(`${symOf(id)}  ${st.players.find(p=>p.id===id).name}`,hex),depthTest:false}));tag.scale.set(2.35,.59,1);tag.position.y=3.12;grp.add(tag);seatGroup.add(grp);seats.set(id,{grp,ring,doll});});}
  // ---------- 動畫系統 ----------
@@ -132,14 +144,15 @@ export function createScene(canvas,helpers={}){
  }
  function hop(id,h=.55,dur=.45){const s=seats.get(id);if(!s)return;s.hopT=0;addAnim(dur,(k)=>{s.hop=Math.sin(k*Math.PI)*h;if(k>=1)s.hop=0;});}
  const flash=new THREE.PointLight(0xffe0a0,0,40);flash.position.set(0,4,2);scene.add(flash);
- function explode(id){
+ function explode(id,lethal){
    const origin=new THREE.Vector3(0,3.45,-.4);
    burst(origin,{count:70,color:0xffa51e,speed:7,up:6,life:1.4,size:.2});
    burst(origin,{count:40,color:0xff4757,speed:5,up:5,life:1.2,size:.15});
    burst(origin,{count:30,color:0xfff3c4,speed:9,up:4,life:.8,size:.1});
    addAnim(.9,(k)=>{flash.intensity=(1-k)*260;});
    shake=1;
-   const s=seats.get(id);if(s){s.fall=0;addAnim(.9,(k)=>{s.fall=ease(k);});}
+   burst(origin,{count:34,color:0x77808c,speed:2.5,up:2,life:2,size:.38,gravity:-1.2});
+   const s=seats.get(id);if(s){s.fall=0;addAnim(lethal?.9:1.5,(k)=>{s.fall=lethal?ease(k):Math.sin(k*Math.PI);});}
  }
  function onEvents(events,st){
    for(const e of events){
@@ -151,7 +164,9 @@ export function createScene(canvas,helpers={}){
      else if(e.type==='bomb_check'){shake=Math.max(shake,.35);}
      else if(e.type==='shield_used'){ringPulse(seatWorld(id),0x55dfb0);burst(seatWorld(id).setY(1.8),{count:30,color:0x9ff0d0,speed:3,up:4,life:1,size:.1,gravity:3});}
      else if(e.type==='bonus_triggered'){burst(seatWorld(id).setY(1),{count:40,color:0xffe27a,speed:2,up:6,life:1.4,size:.1,gravity:-1});ringPulse(seatWorld(id),0xffe27a);}
-     else if(e.type==='explosion'){explode(id);}
+     else if(e.type==='explosion'){explode(id,d.lethal);}
+     else if(e.type==='fake_bomb'){const at=bomb.position.clone();burst(at,{count:40,color:0xffe27a,speed:4,up:4,life:.9,size:.07});burst(at,{count:24,color:0x55dfb0,speed:2.5,up:3,life:1.3,size:.12,gravity:1});const g=new THREE.PointLight(0x35ffaa,0,30);g.position.set(0,4,3);scene.add(g);addAnim(1.4,(k)=>{g.intensity=Math.sin(k*Math.PI)*120;if(k>=1)scene.remove(g);});}
+     else if(e.type==='fog'){burst(new THREE.Vector3(0,2.5,0),{count:45,color:0xb9a5ff,speed:5,up:1.5,life:1.8,size:.35,gravity:-.4});}
    }
  }
  function tick(){
@@ -174,15 +189,28 @@ export function createScene(canvas,helpers={}){
    if(flash.intensity>0&&!anims.length)flash.intensity=0;
    if(shake>0){shake=Math.max(0,shake-dt*1.4);const m=shake*.35;camera.position.set(shakeBase.x+(Math.random()-.5)*m,shakeBase.y+(Math.random()-.5)*m,shakeBase.z);}
    else if(camera.position.x!==shakeBase.x||camera.position.y!==shakeBase.y){camera.position.copy(shakeBase);}
+   // 炸彈滑到目前玩家面前;剩 10 以內時心跳震動,越近越快
+   const gap=bomb.position.distanceTo(bombGoal);
+   bomb.position.lerp(bombGoal,Math.min(1,dt*4));
+   bomb.position.y=bombGoal.y+Math.min(gap*.35,1.6)+Math.sin(time*3)*.05;
+   spark.scale.setScalar(.7+Math.random()*.8);
+   const danger=!over&&!fogged&&remaining<=10;
+   const beat=danger?Math.pow(Math.max(0,Math.sin(time*(5+(10-remaining)*1.3))),2):0;
+   body.scale.setScalar(1+beat*.14);bombMat.emissiveIntensity=beat*.9;bombLight.intensity=beat*30;
+   bomb.rotation.z=danger?Math.sin(time*45)*.04*(1+beat):0;
+   for(const b of barriers){const x=b.side*(7.6-4.5*Math.min(dispRatio,1));b.m.position.x+=(x-b.m.position.x)*Math.min(1,dt*5);b.m.visible=!fogged||Math.random()>.35;}
    renderOnce();
  }
  let raf=0;function loop(){raf=requestAnimationFrame(loop);try{tick();}catch(err){console.error('動畫錯誤',err);cancelAnimationFrame(raf);}}
  const _place=placeCamera;placeCamera=function(){_place();shakeBase.copy(camera.position);};
  function update(st){
    if(seatKey!==st.game_id){seatKey=st.game_id;rebuildSeats(st);dispRatio=0;over=false;}
-   targetRatio=st.ratio;over=st.phase==='game_over';curId=st.current_player_id;
-   drawDigits(st.total,st.bomb);
-   const c=st.ratio>=.8?0xff6474:st.ratio>=.6?0xffc247:0x55dfb0;
+   fogged=st.fogged;remaining=fogged?99:st.remaining;
+   targetRatio=fogged?.5:st.ratio;over=st.phase==='game_over';curId=st.current_player_id;
+   const holder=seats.get(over?st.loser_id:curId);
+   if(holder)bombGoal.set(holder.grp.position.x*.94,.95,holder.grp.position.z+1.25);
+   drawDigits(fogged?'??':st.total,st.bomb);
+   const c=fogged?0xb9a5ff:st.ratio>=.8?0xff6474:st.ratio>=.6?0xffc247:0x55dfb0;
    for(const l of lamps){l.material.color.setHex(c);l.material.emissive.setHex(c);}
    for(const [id,s] of seats){const cur=id===st.current_player_id&&!over;s.ring.visible=cur;s.grp.scale.setScalar(cur?1.08:1);
      s.mood=over?(st.loser_id===id?'lose':(st.winner_ids||[]).includes(id)?'win':null):null;if(!over&&!s.fallLocked){s.fall=0;}}

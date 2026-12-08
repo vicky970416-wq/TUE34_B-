@@ -7,11 +7,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from game.state import Game  # noqa: E402
 
 
-def make_game(n=3, bomb=50, seed=1, ai_flags=None):
-    """順序固定(不洗牌):玩家 0 先手,順時針。"""
+def make_game(n=3, bomb=50, seed=1, ai_flags=None, hp=1, fake_chance=0.0):
+    """順序固定(不洗牌):玩家 0 先手,順時針。
+    預設 1 血、沒有假炸彈,讓舊規則測試維持「爆一次就結束」。"""
     flags = ai_flags or [False] * n
     g = Game([{"name": f"P{i}", "is_ai": flags[i]} for i in range(n)], bomb,
-             seed=seed, shuffle_order=False)
+             seed=seed, shuffle_order=False, hp=hp, fake_chance=fake_chance)
     g.pop_events()
     return g
 
