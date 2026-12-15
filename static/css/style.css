@@ -85,3 +85,16 @@ button:not(:disabled):active { transform: scale(.94); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ===== V3.1 版面:玩家清單、提示移到下方兩側;儀表精簡,不遮擋角色 ===== */
+@media(min-width:901px){
+  #players{top:auto;bottom:18px;left:16px;width:235px;max-height:250px}
+  #logpanel{top:auto;bottom:18px;right:16px;width:265px;max-height:250px}
+  #handpanel{width:min(820px,calc(100vw - 600px))}
+  #player-list{gap:5px}#player-list li{padding:6px 9px}
+  #player-list .pname{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
+  #player-list .hp{margin-top:1px}#player-list .pcount{display:none}
+  #log{max-height:120px;overflow:auto}
+}
+#bomb-track{display:none}
+@media(min-width:901px){#player-list li{display:flex;align-items:center;justify-content:space-between;gap:6px}#player-list .hp{margin:0;flex:none}#players{max-height:300px}}

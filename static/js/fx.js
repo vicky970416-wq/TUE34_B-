@@ -129,7 +129,7 @@ export function flyCard({ front, effect, skill, from }) {
     { offset: 1, transform: at(0, -20, 0, 0.2), opacity: 0 },
   ], { duration: total, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => {
     el.remove();
-    const b = $('#bomb-icon').getBoundingClientRect();
+    const b = ($('#bomb-icon').offsetWidth ? $('#bomb-icon') : $('#stability')).getBoundingClientRect();
     dots(cx, cy, { count: 22, colors: ['#ffd16a', '#fff4d9', '#b9a5ff'], spread: 0, to: { x: b.x + b.width / 2, y: b.y + b.height / 2 }, dur: 600 });
   };
 }

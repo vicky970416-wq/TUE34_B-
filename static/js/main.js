@@ -246,7 +246,7 @@ function renderPlayers(st) {
     li.className = (isCur ? 'current ' : '') + (st.loser_id === id ? 'loser' : '');
     let badges = '';
     if (p.is_ai) badges += '<span class="badge">電腦</span>';
-    if (isCur) badges += '<span class="badge amber">輪到</span>';
+    if (isCur) badges += '<span class="badge amber">💣 輪到</span>';
     if (st.assigned_ids.includes(id)) badges += '<span class="badge amber">被指定:連出兩張</span>';
     if (p.shield_used) badges += '<span class="badge">護盾已用</span>';
     if (st.loser_id === id) badges += '<span class="badge">💥 出局</span>';
